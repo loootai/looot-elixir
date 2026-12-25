@@ -378,6 +378,7 @@ defmodule LoootTest do
       assert conn.request_path == "/v1/media/m1"
       assert conn.query_string == "sig=abc"
       assert header(conn, "authorization") == ["Bearer " <> @token]
+      assert header(conn, "accept") == ["*/*"]
 
       assert {:error, %Looot.Error{code: "invalid_download_path"}} =
                Looot.download_media(client(), "https://evil.test/x")
@@ -751,6 +752,58 @@ defmodule LoootTest do
       assert_received {:query, "limit=2"}
       assert_received {:query, q}
       assert URI.decode_query(q) == %{"limit" => "2", "cursor" => "c1"}
+    end
+
+    test "stream_runs takes a map with atom or string keys and ignores a cursor" do
+      reply(%{"runs" => [%{"runId" => "a"}], "nextCursor" => nil})
+
+      assert [%{"runId" => "a"}] =
+               client() |> Looot.stream_runs(%{limit: 2, cursor: "x"}) |> Enum.to_list()
+
+      assert_received {:request, conn, _}
+      assert conn.query_string == "limit=2"
+
+      assert [_] =
+               client() |> Looot.stream_runs(%{"limit" => 3, "cursor" => "x"}) |> Enum.to_list()
+
+      assert_received {:request, conn, _}
+      assert conn.query_string == "limit=3"
+    end
+
+    test "an unknown string key names the option and creates no atom" do
+      reply(%{})
+      typo = "typo_#{System.unique_integer([:positive])}"
+
+      for call <- [
+            fn -> Looot.search(client(), %{typo => 1}) end,
+            fn -> Looot.capability_request(client(), %{"title" => "t", typo => 1}) end,
+            fn -> Looot.run(client(), "x", %{}, fallback: %{typo => 1}) end
+          ] do
+        assert_raise ArgumentError, ~r/unknown option "#{typo}", expected one of: :/, call
+      end
+
+      assert_raise ArgumentError, fn -> String.to_existing_atom(typo) end
+      refute_received {:request, _, _}
+    end
+
+    test "fallback takes snake_case and camelCase keys, as atoms or strings" do
+      reply(%{"runId" => "r"})
+      fallback = %{"max_attempts" => 2, "maxCostUsd" => 0.1, stop_at_first_miss: true}
+      assert {:ok, _} = Looot.run(client(), "x", %{}, fallback: fallback)
+      assert_received {:request, _, raw}
+
+      assert Jason.decode!(raw)["fallback"] == %{
+               "maxAttempts" => 2,
+               "maxCostUsd" => 0.1,
+               "stopAtFirstMiss" => true
+             }
+    end
+
+    test "run_job accepts an id that already starts with job:" do
+      reply(%{"runId" => "r"})
+      assert {:ok, _} = Looot.run_job(client(), "job:people.email.find", %{})
+      assert_received {:request, _, raw}
+      assert Jason.decode!(raw)["endpointId"] == "job:people.email.find"
     end
   end
 end

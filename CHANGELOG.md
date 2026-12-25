@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- An unknown string key in any option map raises `ArgumentError` with the list of known options,
+  and never creates an atom. An unknown `:fallback` key raises too; it used to be sent as is.
+- `stream_runs/2` takes a map as well as a keyword list.
+- `run_job/4` accepts an id that already starts with `job:`.
+- `download_media/2` sends `Accept: */*`.
+
 ## 0.1.0 (2026-11-06)
 
 First release.
