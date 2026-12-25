@@ -1,6 +1,6 @@
 # looot for Elixir
 
-[![Hex.pm](https://img.shields.io/hexpm/v/looot.svg)](https://hex.pm/packages/looot) [![Docs](https://img.shields.io/badge/hexdocs-looot-12A06A)](https://hexdocs.pm/looot) [![License](https://img.shields.io/github/license/loootai/looot-elixir)](LICENSE)
+[![CI](https://github.com/loootai/looot-elixir/actions/workflows/ci.yml/badge.svg)](https://github.com/loootai/looot-elixir/actions/workflows/ci.yml) [![License](https://img.shields.io/github/license/loootai/looot-elixir)](LICENSE)
 
 The Elixir client for the [looot](https://looot.ai) API. looot is one gateway to 300+
 providers (email find and verify, company enrichment, SERP data, social profiles, web
@@ -15,6 +15,9 @@ def deps do
   [{:looot, "~> 0.1.0"}]
 end
 ```
+
+The package is not on Hex yet. Until it is, use
+`{:looot, github: "loootai/looot-elixir"}`.
 
 Create an API key at [looot.ai](https://looot.ai) (Settings, API keys) and export it:
 

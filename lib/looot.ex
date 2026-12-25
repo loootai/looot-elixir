@@ -284,7 +284,8 @@ defmodule Looot do
   end
 
   @doc """
-  Runs a job such as `"people.email.find"`; looot picks the provider. Paid.
+  Runs a job such as `"people.email.find"`; looot picks the provider. Paid. A leading `job:`
+  in the id is accepted too.
 
   Takes the options of `run/4` plus `:prefer`. `:prefer` goes into `fallback.prefer` and
   turns fallback on. Without `:prefer` and `:fallback` a job run does not fall back.
@@ -301,7 +302,12 @@ defmodule Looot do
         {p, _} -> %{"prefer" => to_string(p)}
       end
 
-    run(c, "job:" <> job, input, Keyword.put(opts, :fallback, fallback))
+    run(
+      c,
+      "job:" <> String.replace_prefix(job, "job:", ""),
+      input,
+      Keyword.put(opts, :fallback, fallback)
+    )
   end
 
   @get_run_spec %{fields: "fields", max_items: "max_items"}
@@ -339,10 +345,13 @@ defmodule Looot do
   A lazy stream of every run, following `"nextCursor"` until the last page. Takes the options
   of `list_runs/2`. A failed page raises `Looot.Error`.
   """
-  @spec stream_runs(Client.t(), keyword()) :: Enumerable.t()
+  @spec stream_runs(Client.t(), keyword() | map()) :: Enumerable.t()
   def stream_runs(%Client{} = c, params \\ []) do
+    # Keys can be atoms or strings, as in list_runs/2.
+    params = Enum.reject(params, fn {k, _} -> to_string(k) == "cursor" end)
+
     Stream.resource(
-      fn -> {:more, Keyword.delete(params, :cursor)} end,
+      fn -> {:more, params} end,
       fn
         :done ->
           {:halt, :done}
@@ -353,7 +362,7 @@ defmodule Looot do
 
           case page["nextCursor"] do
             cursor when is_binary(cursor) and cursor != "" ->
-              {runs, {:more, Keyword.put(p, :cursor, cursor)}}
+              {runs, {:more, [{:cursor, cursor} | params]}}
 
             _ ->
               {runs, :done}
@@ -457,11 +466,7 @@ defmodule Looot do
     }
 
     # Validate keys, but keep list and map values as they are.
-    given = Map.new(params, fn {k, v} -> {to_atom(k), v} end)
-
-    for key <- Map.keys(given), not Map.has_key?(spec, key) do
-      raise ArgumentError, "unknown option #{inspect(key)}"
-    end
+    given = Map.new(params, fn {k, v} -> {Request.known_key!(k, spec), v} end)
 
     body =
       for {k, wire} <- spec, given[k] not in [nil, ""], into: %{}, do: {wire, given[k]}
@@ -536,13 +541,19 @@ defmodule Looot do
 
   defp fallback_body(fb) when is_list(fb) or is_map(fb) do
     Map.new(fb, fn {k, v} ->
-      key = Map.get(@fallback_keys, to_atom(k), to_string(k))
+      key = fallback_key(k)
       {key, if(key == "prefer", do: to_string(v), else: v)}
     end)
   end
 
-  defp to_atom(k) when is_atom(k), do: k
-  defp to_atom(k) when is_binary(k), do: String.to_atom(k)
+  @fallback_wire_keys Map.values(@fallback_keys)
+
+  # Takes the snake_case key, or the API's own camelCase name as it is.
+  defp fallback_key(k) do
+    if to_string(k) in @fallback_wire_keys,
+      do: to_string(k),
+      else: Map.fetch!(@fallback_keys, Request.known_key!(k, @fallback_keys))
+  end
 
   # ---------------------------------------------------------------- bang twins
 

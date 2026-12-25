@@ -22,7 +22,7 @@ defmodule Looot.Request do
         [
           method: method,
           url: c.base_url <> path <> query_string(query),
-          headers: headers(c, auth?, body != nil, idem),
+          headers: headers(c, auth?, body != nil, idem, Keyword.get(opts, :raw, false)),
           decode_body: false,
           compressed: false,
           retry: false,
@@ -40,8 +40,10 @@ defmodule Looot.Request do
   defp put_body(opts, nil), do: opts
   defp put_body(opts, body), do: Keyword.put(opts, :body, Jason.encode!(body))
 
-  defp headers(c, auth?, has_body?, idem) do
-    [{"accept", "application/json"}, {"user-agent", c.user_agent}]
+  defp headers(c, auth?, has_body?, idem, raw?) do
+    accept = if raw?, do: "*/*", else: "application/json"
+
+    [{"accept", accept}, {"user-agent", c.user_agent}]
     |> add(has_body?, {"content-type", "application/json"})
     |> add(auth?, {"authorization", "Bearer " <> to_string(c.token)})
     |> add(c.agent != nil, {"x-looot-agent", c.agent})
@@ -155,31 +157,28 @@ defmodule Looot.Request do
   # Builds an ordered query list from a keyword list or map. `spec` maps each allowed atom to
   # its wire name. nil and "" are dropped, booleans become "true" / "false", lists are joined
   # with commas.
-  def build_query(params, spec) do
-    params
-    |> normalize_params()
-    |> Enum.flat_map(fn {key, value} ->
-      case Map.fetch(spec, key) do
-        {:ok, wire} ->
-          case format_value(value) do
-            nil -> []
-            text -> [{wire, text}]
-          end
+  def build_query(params, spec) when is_list(params) or is_map(params) do
+    Enum.flat_map(params, fn {key, value} ->
+      wire = Map.fetch!(spec, known_key!(key, spec))
 
-        :error ->
-          raise ArgumentError,
-                "unknown option #{inspect(key)}, expected one of: " <>
-                  Enum.map_join(Map.keys(spec), ", ", &inspect/1)
+      case format_value(value) do
+        nil -> []
+        text -> [{wire, text}]
       end
     end)
   end
 
-  defp normalize_params(params) when is_list(params) or is_map(params) do
-    Enum.map(params, fn {k, v} -> {to_atom_key(k), v} end)
-  end
+  @doc false
+  # The atom key of `spec` that `key` (an atom or a string) names. Compares strings, so a typo
+  # never creates an atom and always gives the same message.
+  def known_key!(key, spec) do
+    name = to_string(key)
 
-  defp to_atom_key(k) when is_atom(k), do: k
-  defp to_atom_key(k) when is_binary(k), do: String.to_existing_atom(k)
+    Enum.find(Map.keys(spec), &(Atom.to_string(&1) == name)) ||
+      raise ArgumentError,
+            "unknown option #{inspect(key)}, expected one of: " <>
+              Enum.map_join(Map.keys(spec), ", ", &inspect/1)
+  end
 
   defp format_value(nil), do: nil
   defp format_value(""), do: nil

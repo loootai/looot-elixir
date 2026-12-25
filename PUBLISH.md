@@ -30,6 +30,8 @@ secret. ExDoc documentation goes to https://hexdocs.pm/looot automatically with 
 4. Approve the `hex` deployment in the Actions tab. The workflow checks that the tag matches
    `@version`, runs the tests, runs `mix hex.publish --yes` and creates the GitHub release.
 5. Check https://hex.pm/packages/looot and https://hexdocs.pm/looot.
+6. After the first release, remove the "not on Hex yet" note from `README.md` and add the Hex and
+   Hexdocs badges.
 
 A Hex release can be reverted only within one hour of publishing (`mix hex.publish --revert
 0.1.0`), and the version number is gone for good after that. Ship a new patch version instead.

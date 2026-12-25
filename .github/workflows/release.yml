@@ -23,7 +23,11 @@ jobs:
         run: |
           want="${GITHUB_REF_NAME#v}"
           grep -q "@version \"$want\"" mix.exs || { echo "mix.exs @version is not $want"; exit 1; }
+      # The same checks as ci.yml, because this job does not wait for CI on the tagged commit.
+      - run: bash scripts/leak-scan.sh .
       - run: mix deps.get
+      - run: mix format --check-formatted
+      - run: mix compile --warnings-as-errors
       - run: mix test
       - name: Publish to Hex (package and docs)
         env:
